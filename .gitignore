@@ -1,5 +1,17 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Streamlit
 .streamlit/secrets.toml
+
+# Anciennes versions d'app / brouillons — hors deploiement
+app-*.py
+
+# Donnees et sorties de dev/test — hors deploiement
+*.xlsx
+test_*.py
+test_*.png
+test_*.pdf
