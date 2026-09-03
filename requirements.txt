@@ -1,18 +1,129 @@
-streamlit>=1.32.0
-geopandas>=0.14.0
-rasterio>=1.3.0
-numpy>=1.26.0
-scipy>=1.11.0
-folium>=0.15.0
-streamlit-folium>=0.18.0
-requests>=2.31.0
-shapely>=2.0.0
-pyproj>=3.6.0
-Pillow>=10.0.0
-fiona>=1.9.0
-scikit-image>=0.21.0
-ezdxf>=1.1.0
-matplotlib>=3.8.0
-contextily>=1.6.0
-matplotlib-scalebar>=0.8.0
-affine>=2.4.0
+# =============================================================================
+# Dependances EPINGLEES — ne pas editer a la main (voir procedure en bas).
+#
+# Jeu COMPLET (directes + transitives) resolu pour Python 3.14 sur roues
+# manylinux x86_64, en roues UNIQUEMENT : aucun paquet ne doit etre compile
+# depuis les sources sur Streamlit Community Cloud, qui n'a ni compilateur ni
+# bibliotheques systeme (pas de GDAL, pas de gdal-config).
+#
+# Pourquoi Python 3.14 et non 3.11 : Streamlit Community Cloud NE LIT PAS le
+# fichier .python-version (convention pyenv, utile en local seulement). La
+# version reelle est celle choisie dans les reglages de l'app sur le dashboard.
+# Au 2026-09-03 cette app tourne en Python 3.14.7 — verifie dans les logs de
+# deploiement. Si la version est changee dans les reglages, ce jeu doit etre
+# re-resolu pour la nouvelle cible.
+#
+# Pourquoi tout figer, transitives comprises : une seule dependance transitive
+# non contrainte suffit a casser un redeploiement si un editeur amont publie
+# une version incompatible. C'est verbeux, mais c'est le seul moyen d'obtenir
+# une installation reproductible. Compromis assume.
+#
+# Les 16 dependances DIRECTES reellement importees par app.py / export_carte.py :
+#   streamlit geopandas rasterio numpy scipy folium streamlit-folium requests
+#   shapely pyproj Pillow scikit-image matplotlib contextily
+#   matplotlib-scalebar affine
+# Les autres lignes sont transitives (tirees automatiquement).
+#
+# fiona et ezdxf ont ete RETIRES : aucun des deux n'est importe par le code.
+# fiona bloquait le deploiement — pas de roue cp314, donc compilation source,
+# donc echec sur GDAL manquant. geopandas 1.x lit les fichiers via pyogrio
+# (present ci-dessous), pas via fiona.
+# =============================================================================
+
+ImageIO==2.37.4
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+affine==3.0.1
+altair==6.2.2
+anyio==4.15.0
+attrs==26.1.0
+branca==0.8.2
+certifi==2026.7.22
+charset-normalizer==3.5.1
+click==8.5.0
+cloudpickle==3.1.2
+contextily==1.7.1
+contourpy==1.3.3
+cycler==0.12.1
+folium==0.20.0
+fonttools==4.64.0
+geographiclib==2.1
+geopandas==1.1.4
+geopy==2.5.0
+h11==0.16.0
+httptools==0.8.0
+idna==3.19
+itsdangerous==2.2.0
+joblib==1.6.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+kiwisolver==1.5.1
+lazy-loader==0.5
+matplotlib==3.11.1
+matplotlib-scalebar==0.9.0
+mercantile==1.2.1
+narwhals==2.25.0
+networkx==3.6.1
+numpy==2.5.2
+packaging==26.3
+pandas==3.0.5
+pillow==12.3.0
+protobuf==7.36.1
+pyarrow==25.0.1
+pydeck==0.9.3
+pyogrio==0.13.0
+pyparsing==3.3.2
+pyproj==3.7.2
+python-dateutil==2.9.0.post0
+python-multipart==0.0.32
+rasterio==1.5.1
+referencing==0.37.0
+requests==2.34.2
+rpds-py==2026.6.3
+scikit-image==0.26.0
+scipy==1.18.1
+shapely==2.1.2
+six==1.17.0
+starlette==1.6.0
+streamlit==1.63.0
+streamlit-folium==0.27.4
+tifffile==2026.8.23
+toml==0.10.2
+typing_extensions==4.16.0
+tzdata==2026.3
+urllib3==2.7.0
+uvicorn==0.52.4
+watchdog==6.0.0
+websockets==16.1.1
+xyzservices==2026.3.0
+
+# -----------------------------------------------------------------------------
+# METTRE A JOUR CES VERSIONS (geste maitrise, jamais subi)
+#
+# A faire sur une PLAGE CREUSE : chaque push sur master redeploie et coupe les
+# sessions en cours des chefs de projet.
+#
+# 1. Verifier la version de Python reellement utilisee, dans les logs de
+#    deploiement ("Using Python X.Y.Z environment"). C'est elle qui compte,
+#    pas .python-version.
+#
+# 2. Re-resoudre pour cette cible, en roues uniquement, depuis n'importe quelle
+#    machine (resolution croisee, sans installer ce Python). Lister les 16 deps
+#    directes ci-dessus dans un fichier "directes.txt", puis, en remplacant 314
+#    par la version visee :
+#      python -m pip install --dry-run --ignore-installed --only-binary=:all: \
+#        --python-version 3.14 --implementation cp --abi cp314 \
+#        --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 \
+#        --platform manylinux_2_28_x86_64 --report r.json -r directes.txt
+#    Un echec ici signale un paquet sans roue pour cette version de Python :
+#    le regler AVANT de pousser, c'est exactement ce qui avait casse l'app.
+#    Puis extraire les couples nom==version du champ "install" de r.json.
+#
+# 3. VERIFIER avant de pousser : lancer l'app en local (streamlit run app.py),
+#    faire une extraction reelle, generer les exports PNG/PDF des deux cartes.
+#
+# 4. Committer, pousser hors journee, verifier le redeploiement sur le
+#    dashboard Streamlit (logs d'installation verts).
+#
+# Jeu resolu le 2026-09-03 (Python 3.14 / manylinux x86_64, roues uniquement).
+# -----------------------------------------------------------------------------
