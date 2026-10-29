@@ -1595,6 +1595,35 @@ try:
 except FileNotFoundError:
     pass
 
+# La version en ligne, affichée sous le titre.
+#
+# Sans cache, et c'est tout l'objet de la fonction : @st.cache_* garderait sa
+# valeur pour la vie du processus, et Streamlit Community Cloud rejoue app.py
+# depuis le disque sans toujours redémarrer celui-ci. Mise en cache, la ligne
+# annoncerait la version d'avant la mise en ligne — exactement le mensonge
+# qu'elle existe pour empêcher.
+def _version_deployee():
+    """La version en ligne, ou None si le processus n'a pas encore rechargé.
+
+    L'import est ici et non en tête de fichier, à dessein : Streamlit rejoue
+    app.py depuis le disque à chaque interaction mais garde en mémoire les
+    modules déjà importés. Après une mise en ligne, le processus exécute donc
+    le nouvel app.py contre l'ancien export_carte — et l'import d'une fonction
+    qui vient d'être ajoutée lèverait, en tête de fichier, avant tout le reste,
+    plantant l'outil pour tout le monde sur une ligne d'affichage de confort.
+
+    Descendu dans la fonction, l'échec ne coûte plus que cette ligne.
+    """
+    try:
+        from export_carte import version_deployee
+    except Exception:
+        return None
+    try:
+        return version_deployee()
+    except Exception:
+        return None
+
+
 # Header : titre à gauche, logo à droite dans la même grille de contenu
 _col_titre, _col_logo = st.columns([8, 1], vertical_alignment="center")
 with _col_titre:
@@ -1603,6 +1632,14 @@ with _col_titre:
         "MNT RGE ALTI IGN (phase ESQ) · "
         "Conversion données drone UNITe (phase APS) · "
         "Export TXT PVCase Ground Mount"
+    )
+    _version = _version_deployee()
+    st.caption(
+        f"🛠️ {_version}"
+        if _version
+        else "🛠️ Version indéterminée : l'application tourne peut-être encore "
+        "sur le code d'avant la dernière mise en ligne. Rechargez la page ; "
+        "si le message persiste, redémarrez-la depuis « Manage app »."
     )
 with _col_logo:
     if _logo_b64:

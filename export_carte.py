@@ -894,6 +894,110 @@ def png_vers_pdf(png_bytes: bytes) -> bytes:
     return buf.getvalue()
 
 
+# ── Version deployee ─────────────────────────────────────────────────────────
+#
+# Un chef de projet qui garde un onglet ouvert, ou un redeploiement qui n'a pas
+# pris, et le voila qui conclut a un defaut de l'outil alors qu'il tient une
+# version anterieure. La date se lit donc a l'ecran, et se confronte a l'heure
+# d'un correctif annonce.
+#
+# La date affichee est celle du fichier source le plus recent, PAS celle du
+# commit : la cible de deploiement recopie le depot a chaque mise en ligne,
+# c'est donc l'heure du deploiement. La date du commit dirait quand le code a
+# ete ecrit, pas quand il est arrive en ligne — et c'est la seconde qui se
+# confronte a l'heure d'un test.
+
+_RACINE = os.path.dirname(os.path.abspath(__file__))
+_SOURCES = ("app.py", "export_carte.py")
+
+# Au-dela de cet ecart, le disque est tenu pour plus recent que la memoire.
+# Quelques secondes de marge absorbent les ecarts d'horloge a la copie.
+_MARGE_RETARD_S = 5.0
+
+
+def _horodatage_des_sources() -> float:
+    """Date du fichier source le plus recent, en secondes."""
+    horodatages = []
+    for nom in _SOURCES:
+        try:
+            horodatages.append(os.stat(os.path.join(_RACINE, nom)).st_mtime)
+        except OSError:
+            continue
+    return max(horodatages) if horodatages else 0.0
+
+
+#: Date des sources au moment ou CE module a ete importe.
+#:
+#: Streamlit Community Cloud rejoue app.py depuis le disque a chaque
+#: interaction mais garde les modules deja charges : apres une mise en ligne
+#: sans redemarrage, le disque porte le nouveau code et la memoire l'ancien.
+#: Figee a l'import, cette valeur dit ce qui tourne vraiment, et l'ecart avec
+#: le disque devient visible au lieu d'etre annonce comme deploye.
+HORODATAGE_AU_CHARGEMENT = _horodatage_des_sources()
+
+
+def _commit_du_depot() -> str | None:
+    """Les sept premiers caracteres du commit deploye, ou None.
+
+    Lu a la main dans .git plutot que par un appel a `git` : la commande n'est
+    pas garantie presente dans le conteneur de deploiement, et une version qui
+    ne s'affiche pas vaut mieux qu'un sous-processus qui echoue.
+    """
+    git = os.path.join(_RACINE, ".git")
+    try:
+        with io.open(os.path.join(git, "HEAD"), encoding="utf-8") as f:
+            tete = f.read().strip()
+    except OSError:
+        return None
+    if not tete.startswith("ref:"):
+        return tete[:7] or None
+    reference = tete.partition("ref:")[2].strip()
+    try:
+        with io.open(os.path.join(git, reference), encoding="utf-8") as f:
+            return f.read().strip()[:7] or None
+    except OSError:
+        pass
+    # Un depot fraichement clone range ses references dans un seul fichier.
+    try:
+        with io.open(os.path.join(git, "packed-refs"), encoding="utf-8") as f:
+            lignes = f.read().splitlines()
+    except OSError:
+        return None
+    for ligne in lignes:
+        if ligne.endswith(" " + reference):
+            return ligne.split(" ", 1)[0][:7] or None
+    return None
+
+
+def version_deployee() -> str:
+    """Ligne de version a afficher en haut de page."""
+    from datetime import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        fuseau = ZoneInfo("Europe/Paris")
+    except Exception:
+        # Sans base de fuseaux, l'heure du conteneur (UTC) vaut mieux que rien.
+        fuseau = None
+
+    horodatage = _horodatage_des_sources()
+    commit = _commit_du_depot()
+    suffixe = f" ({commit})" if commit else ""
+
+    if not horodatage:
+        return "Version indéterminée" + suffixe
+
+    quand = datetime.fromtimestamp(horodatage, fuseau)
+    texte = "Version du " + quand.strftime("%d/%m/%Y à %H:%M") + suffixe
+
+    if horodatage > HORODATAGE_AU_CHARGEMENT + _MARGE_RETARD_S:
+        texte += (
+            " sur le disque — mais l'application tourne encore sur le code "
+            "chargé à son démarrage. Redémarrez-la (menu « ⋮ » puis "
+            "« Reboot app ») pour qu'elle exécute cette version."
+        )
+    return texte
+
+
 # ── Script de test autonome ───────────────────────────────────────────────────
 
 def _generer_donnees_test() -> tuple:
