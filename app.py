@@ -154,6 +154,15 @@ def calculer_bbox_l93(gdf: gpd.GeoDataFrame, buffer_m: int) -> tuple:
 
 # ── 3. Téléchargement MNT via API IGN REST ───────────────────────────────────
 
+# Codes HTTP transitoires : le service IGN est momentanement indisponible ou
+# surcharge, pas en faute. Un 502 observe en production a fait perdre une
+# extraction entiere alors que l'API repondait de nouveau quelques secondes
+# apres. Les 4xx (hors 429) ne sont PAS reessayes : ce sont de vraies erreurs
+# de requete, que réessayer ne ferait que masquer.
+_CODES_TRANSITOIRES = {429, 500, 502, 503, 504}
+_TENTATIVES_MAX = 4
+
+
 def _alti_batch(lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
     payload = {
         "lon":       "|".join(f"{v:.7f}" for v in lons),
@@ -162,14 +171,38 @@ def _alti_batch(lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
         "delimiter": "|",
         "zonly":     "true",
     }
-    resp = requests.post(_URL_ALTI, json=payload, timeout=30)
-    resp.raise_for_status()
-    elevations = resp.json().get("elevations", [])
-    if not elevations:
-        raise RuntimeError(f"Réponse vide de l'API IGN : {resp.text[:200]}")
-    z = np.array(elevations, dtype=np.float32)
-    z[z <= -99000] = np.nan
-    return z
+
+    motif = None  # cause du dernier echec, pour le message final
+    for tentative in range(_TENTATIVES_MAX):
+        if tentative:
+            # Attente progressive : 2 s, 4 s, 8 s. Laisse le temps a une
+            # coupure breve de se resorber sans marteler le service.
+            time.sleep(2 ** tentative)
+        try:
+            resp = requests.post(_URL_ALTI, json=payload, timeout=30)
+        except (requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError) as e:
+            motif = type(e).__name__
+            continue
+
+        if resp.status_code in _CODES_TRANSITOIRES:
+            motif = f"HTTP {resp.status_code}"
+            continue
+
+        resp.raise_for_status()
+        elevations = resp.json().get("elevations", [])
+        if not elevations:
+            raise RuntimeError(f"Réponse vide de l'API IGN : {resp.text[:200]}")
+        z = np.array(elevations, dtype=np.float32)
+        z[z <= -99000] = np.nan
+        return z
+
+    raise RuntimeError(
+        f"API altimétrique IGN injoignable après {_TENTATIVES_MAX} tentatives "
+        f"({motif}). Le service est momentanément indisponible — réessayez "
+        f"dans quelques minutes. Si le problème persiste, vérifiez "
+        f"https://geoservices.ign.fr/"
+    )
 
 
 def fetch_mnt(bbox_l93: tuple, resolution: int) -> tuple:
